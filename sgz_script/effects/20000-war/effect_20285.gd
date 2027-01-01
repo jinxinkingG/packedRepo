@@ -37,8 +37,7 @@ func effect_20285_3():
 	var targetId = DataManager.get_env_int("目标")
 	var targetWA = DataManager.get_war_actor(targetId)
 
-	ske.cost_war_cd(1)
-	ske.cost_ap(COST_AP, true)
+	perform_cost()
 	if BUFF_AP > 0:
 		ske.change_actor_ap(targetId, BUFF_AP)
 	var val = "{0}|{1}|{2}".format([
@@ -57,4 +56,9 @@ func effect_20285_3():
 			BUFF_AP
 		])
 	play_dialog(actorId, msg, 1, 2999)
+	return
+
+func perform_cost() -> void:
+	ske.cost_war_cd(1)
+	ske.cost_ap(COST_AP, true)
 	return

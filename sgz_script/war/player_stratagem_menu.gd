@@ -41,7 +41,7 @@ func _input_key(delta: float):
 					if not stratagemInfo.performable(actorId):
 						return;
 					LoadControl.set_view_model(-1)
-					DataManager.common_variable["值"]=stratagem;
+					DataManager.set_env(KEY_STRATAGEM_NAME, stratagem);
 					LoadControl.load_script(DataManager.mod_path+"sgz_script/war/player_stratagem.gd");
 					FlowManager.add_flow("stratagem_start");
 				if(Global.is_action_pressed_BY()):
@@ -70,6 +70,8 @@ func stratagem_anyway() -> void:
 
 #展示计策列表
 func stratagem_menu(evenDisabled:bool=false):
+	# 清理上一次计策流程残留的一次性环境变量（如距离修正），避免影响后续技能
+	DataManager.clear_common_variable(["计策.ONCE"])
 	DataManager.grouped_trace_reset()
 	var actorId = DataManager.player_choose_actor
 	var wa = DataManager.get_war_actor(actorId)

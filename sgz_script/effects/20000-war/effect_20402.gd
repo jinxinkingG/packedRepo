@@ -21,6 +21,8 @@ func check_AI_perform_20000()->bool:
 	var maxWisdom = 1
 	var targets = [-1, -1]
 	for targetId in get_enemy_targets(me):
+		if AI_skill_target_excluded(targetId):
+			continue
 		var wa = DataManager.get_war_actor(targetId)
 		if wa.get_buff_label_turn(["铁索"]) > 0:
 			continue
@@ -37,11 +39,19 @@ func check_AI_perform_20000()->bool:
 	return true
 
 func effect_20402_AI_start()->void:
-	goto_step("4")
+	var selected = get_env_int_array(EFFECT_CHOOSE_NAME)
+	if not choose_actor_then(selected[0], FLOW_BASE + "_AI_select_A"):
+		skill_end_clear()
+	return
+
+func effect_20402_AI_select_A()->void:
+	var selected = get_env_int_array(EFFECT_CHOOSE_NAME)
+	if not choose_actor_then(selected[1], FLOW_BASE + "_confirmed"):
+		skill_end_clear()
 	return
 
 #初始化-一次连续操作只秀一次台词
-func effect_20402_start():
+func effect_20402_start() -> void:
 	DataManager.unset_env(EFFECT_DIALOG_FLAG)
 	# 先清空列表
 	DataManager.set_env(EFFECT_CHOOSE_NAME, [])
@@ -94,11 +104,11 @@ func on_view_model_2000():
 	if Input.is_action_just_pressed("EMU_START"):
 		goto_step("cancel")
 		return
-	wait_for_choose_actor(FLOW_BASE + "_2", true, true, FLOW_BASE + "_3")
+	wait_for_choose_actor(FLOW_BASE + "_select_one", true, true, FLOW_BASE + "_selected")
 	return
 
 #确认连接/解除情况
-func effect_20402_2():
+func effect_20402_select_one() -> void:
 	var targetId = DataManager.get_env_int("目标")
 	var selected = DataManager.get_env_int_array(EFFECT_CHOOSE_NAME)
 	if targetId in selected:
@@ -116,7 +126,11 @@ func effect_20402_cancel():
 	goto_step("go")
 	return
 
-func effect_20402_3():
+func effect_20402_selected() -> void:
+	if ske.get_env_str("中断步骤") != "":
+		# 被其他技能效果打断
+		FlowManager.add_flow("player_skill_end_trigger")
+		return
 	var selected = DataManager.get_env_int_array(EFFECT_CHOOSE_NAME)
 	if selected.empty():
 		back_to_skill_menu()
@@ -136,24 +150,24 @@ func effect_20402_3():
 	return
 
 func on_view_model_2001():
-	wait_for_yesno(FLOW_BASE + "_4")
+	wait_for_yesno(FLOW_BASE + "_confirmed")
 	return
 
 #播放动画
-func effect_20402_4():
+func effect_20402_confirmed() -> void:
 	var selected = get_env_int_array(EFFECT_CHOOSE_NAME)
 	if DataManager.get_env_int(EFFECT_DIALOG_FLAG) > 0:
-		goto_step("5")
+		goto_step("perform")
 	else:
 		DataManager.set_env(EFFECT_DIALOG_FLAG, 1)
 		ske.play_war_animation("Strategy_ConnectBoat", 2002, selected[0], "铁锁横江，以待天时！", 0)
 	return
 
-func on_view_model_2002():
-	wait_for_skill_result_confirmation(FLOW_BASE + "_5")
+func on_view_model_2002() -> void:
+	wait_for_skill_result_confirmation(FLOW_BASE + "_perform")
 	return
 
-func effect_20402_5():
+func effect_20402_perform() -> void:
 	var selected = get_env_int_array(EFFECT_CHOOSE_NAME)
 	var msgs = []
 	# 保留现场，因为 set_war_buff 可能触发技能破坏现场
@@ -166,7 +180,7 @@ func effect_20402_5():
 			if ske.remove_war_buff(targetId, "铁索连环"):
 				msg = "{0}已经解除[铁索]"
 			else:
-				msg = "未能接触{0}的[铁索]"
+				msg = "未能解除{0}的[铁索]"
 		else:
 			if ske.set_war_buff(targetId, "铁索连环", 1) > 0:
 				msg = "{0}已被[铁索]连起来"
@@ -178,18 +192,16 @@ func effect_20402_5():
 	SkillHelper.save_skill_effectinfo(currentSke)
 	init_vars()
 	# 已经交代得很清楚了，仅记录日志
-	var ap = get_cost_ap()
-	ske.cost_ap(ap)
-	ske.set_war_skill_val(ap, 1)
+	perform_cost()
 	ske.war_report()
 	play_dialog(actorId, "\n".join(msgs), 2, 2003)
 	return
 
-func on_view_model_2003():
-	wait_for_skill_result_confirmation(FLOW_BASE + "_6")
+func on_view_model_2003() -> void:
+	wait_for_skill_result_confirmation(FLOW_BASE + "_redo")
 	return
 
-func effect_20402_6():
+func effect_20402_redo() -> void:
 	var moreTargets = false
 	if me.get_controlNo() >= 0 and me.action_point >= get_cost_ap():
 		for targetId in get_enemy_targets(me):
@@ -210,4 +222,10 @@ func effect_20402_6():
 func _update_select_color(targetIds:PoolIntArray) -> void:
 	var selected = DataManager.get_env_int_array(EFFECT_CHOOSE_NAME)
 	map.show_can_choose_actors(targetIds, -1, selected)
+	return
+
+func perform_cost() -> void:
+	var ap = get_cost_ap()
+	ske.cost_ap(ap)
+	ske.set_war_skill_val(ap, 1)
 	return

@@ -22,6 +22,8 @@ func check_AI_perform_20000() -> bool:
 	var selectedId = -1
 	var leastSoldiers = 999999
 	for targetId in targets:
+		if AI_skill_target_excluded(targetId):
+			continue
 		var ta = ActorHelper.actor(targetId)
 		var soldiers = ta.get_soldiers()
 		if soldiers < leastSoldiers:
@@ -29,17 +31,21 @@ func check_AI_perform_20000() -> bool:
 			selectedId = targetId
 	if selectedId < 0:
 		return false
-	DataManager.set_env("目标", selectedId)
+	ske.targetId = selectedId
 	return true
 
 func effect_20725_AI_start() -> void:
-	var targetId = DataManager.get_env_int("目标")
-	ske.cost_war_limited_times(get_times_limit(), CD)
-	ske.war_report()
+	if not choose_actor_then(ske.targetId, FLOW_BASE + "_AI_selected"):
+		skill_end_clear()
+	return
 
-	var msg = "冲锋破敌，平祸定乱\n本将职所也！\n（{0}对{1}发动【{2}】".format([
-		me.get_name(), ActorHelper.actor(targetId).get_name(),
-		ske.skill_name,
+func effect_20725_AI_selected() -> void:
+	var title = "本将"
+	if me.get_leader_id() == actorId:
+		title = "本帅"
+	var msg = "冲锋破敌，平祸定乱\n{0}职所也！\n（{1}对{2}发动【{3}】".format([
+		title, me.get_name(),
+		ske.target().get_name(), ske.skill_name,
 	])
 	play_dialog(actorId, msg, 0, 2002)
 	return
@@ -65,14 +71,7 @@ func effect_20725_confirm_ask() -> void:
 	return
 
 func on_view_model_2001() -> void:
-	wait_for_yesno(FLOW_BASE + "_execute", true)
-	return
-
-func effect_20725_execute() -> void:
-	var targetId = DataManager.get_env_int("目标")
-	ske.cost_war_limited_times(get_times_limit(), CD)
-	ske.war_report()
-	start_battle_and_finish(actorId, targetId)
+	wait_for_yesno(FLOW_BASE + "_battle", true)
 	return
 
 func on_view_model_2002() -> void:
@@ -80,6 +79,11 @@ func on_view_model_2002() -> void:
 	return
 
 func effect_20725_battle() -> void:
-	var targetId = DataManager.get_env_int("目标")
-	start_battle_and_finish(actorId, targetId)
+	perform_cost()
+	ske.war_report()
+	start_battle_and_finish(actorId, ske.targetId)
+	return
+
+func perform_cost() -> void:
+	ske.cost_war_limited_times(get_times_limit(), CD)
 	return

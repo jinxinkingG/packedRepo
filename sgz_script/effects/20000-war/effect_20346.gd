@@ -16,15 +16,20 @@ func check_AI_perform_20000() -> bool:
 	var enemyLeaderId = enemyWV.main_actorId
 	if enemyLeaderId < 0:
 		return false
+	if AI_skill_target_excluded(enemyLeaderId):
+		return false
 	if get_valuable_skill_list(enemyLeaderId).empty():
 		return false
+	ske.targetId = enemyLeaderId
 	return true
 
 func effect_20346_AI_start() -> void:
-	var wv = me.war_vstate()
-	var enemyWV = wv.get_enemy_vstate()
-	var enemyLeaderId = enemyWV.main_actorId
-	var skills = Array(get_valuable_skill_list(enemyLeaderId))
+	if not choose_actor_then(ske.targetId, FLOW_BASE + "_AI_select"):
+		skill_end_clear()
+	return
+
+func effect_20346_AI_select() -> void:
+	var skills = Array(get_valuable_skill_list(ske.targetId))
 	if Global.get_rate_result(50):
 		skills.shuffle()
 	DataManager.set_env("目标项", skills[0])
@@ -40,24 +45,23 @@ func on_view_model_3009() -> void:
 	return
 
 func effect_20346_start() -> void:
-	var wv = me.war_vstate()
-	var enemyWV = wv.get_enemy_vstate()
-	var enemyLeaderId = -1
-	if enemyWV != null:
-		enemyLeaderId = enemyWV.main_actorId
-	if enemyLeaderId < 0:
+	var wa = me.get_war_enemy_leader()
+	if wa == null:
 		play_dialog(actorId, "不可发动", 2, 2009)
 		return
-	var enemyLeader = ActorHelper.actor(enemyLeaderId)
+	if not choose_actor_then(wa.actorId, FLOW_BASE + "_select"):
+		skill_end_clear()
+	return
 
+func effect_20346_select() -> void:
 	var msg = "禁用{0}的哪个技能？".format([
-		enemyLeader.get_name()
+		ske.target().get_name()
 	])
-	SceneManager.show_unconfirm_dialog(msg, me.actorId)
-	var skills = get_valuable_skill_list(enemyLeaderId)
+	SceneManager.show_unconfirm_dialog(msg, actorId)
+	var skills = get_valuable_skill_list(ske.targetId)
 	if skills.empty():
 		msg = "{0}没有可以禁用的技能".format([
-			enemyLeader.get_name()
+			ske.target().get_name()
 		])
 		play_dialog(actorId, msg, 2, 2999)
 		return
@@ -70,17 +74,13 @@ func on_view_model_2000() -> void:
 	return
 
 func effect_20346_selected() -> void:
-	var wv = me.war_vstate()
-	var enemyWV = wv.get_enemy_vstate()
-	var enemyLeaderId = enemyWV.main_actorId
-
 	var skill = DataManager.get_env_str("目标项")
 
-	ske.cost_war_cd(99999)
-	ske.ban_war_skill(enemyLeaderId, skill, 99999)
+	perform_cost()
+	ske.ban_war_skill(ske.targetId, skill, 99999)
 
 	var msg = "{0}，可知吾剑利否？".format([
-		DataManager.get_actor_naughty_title(enemyLeaderId, actorId),
+		DataManager.get_actor_naughty_title(ske.targetId, actorId),
 	])
 	var nextViewModel = 2009
 	if me.get_controlNo() < 0:
@@ -89,9 +89,13 @@ func effect_20346_selected() -> void:
 	return
 
 func on_view_model_2009() -> void:
-	wait_for_pending_message(FLOW_BASE + "_3")
+	wait_for_pending_message(FLOW_BASE + "_report")
 	return
 
-func effect_20346_3() -> void:
+func effect_20346_report() -> void:
 	report_skill_result_message(ske, 2009)
+	return
+
+func perform_cost() -> void:
+	ske.cost_war_cd(99999)
 	return

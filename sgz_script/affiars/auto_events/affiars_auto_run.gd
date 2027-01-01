@@ -74,6 +74,7 @@ func _process(delta: float) -> void:
 
 #月初始化
 func month_init():
+	print("MONTH_INIT:", DataManager.month)
 	DataManager.clear_common_variable(["内政.MONTHLY"])
 	if DataManager.is_autoplay_mode() and Input.is_action_pressed("EMU_START"):
 		DataManager.set_env("内政.中途加入.翻页", 0)
@@ -128,6 +129,7 @@ func month_init_vstates()->void:
 		DataManager.vstates_sort.insert(0, prioritizedVstateId)
 		DataManager.set_env("额外命令书", extraOrderbooks)
 	DataManager.unset_env("优先行动势力")
+	print("MONTH_INIT_VSTATES:", DataManager.vstates_sort)
 	# 历史注释是先改步骤再切换玩家
 	# 但可能引起内政收获等动画卡死问题
 	# 单人模式下，改为先 control 0
@@ -145,12 +147,16 @@ func month_event():
 #势力初始化
 func vstate_init():
 	var vstateId = DataManager.vstates_sort[DataManager.vstate_no];
+	var vs = clVState.vstate(vstateId)
+	print("VSTATE_INIT:#{0}-{1}-{2}".format([
+		DataManager.vstate_no, vs.id, vs.get_lord_name()
+	]))
 	#初始化本势力的所有控制者
 	DataManager.control_sort_no = 0;
 	DataManager.control_sort.clear();
 	if(vstateId!=-1):
-		var vs = clVState.vstate(vstateId)
 		if vs.is_perished():
+			print(vs.get_lord_name(), "势力灭亡，跳过")
 			FlowManager.add_flow("vstate_end");
 			return;
 		#存在的势力，默认添加一个电脑君主
@@ -178,11 +184,15 @@ func vstate_init():
 			if(player.belong_To_vstateId()==vstateId):
 				DataManager.control_sort.append(playerNo);
 
+	print("VSTATE_INITED:#{0}-{1}-{2}, controls:{3}".format([
+		DataManager.vstate_no, vs.id, vs.get_lord_name(),
+		Global.repr(DataManager.control_sort)
+	]))
 	DataManager.game_trace("VSTATE_INIT")
 	if DataManager.control_sort.empty():
 		FlowManager.add_flow("vstate_end")
 		return
-	FlowManager.add_flow("vstate_event")
+	FlowManager.add_flow("vstate_control_init")
 	return
 	
 #势力事件
@@ -192,7 +202,8 @@ func vstate_event():
 
 #初始化控制器的命令书（每个月只调用一次）
 func vstate_control_init():
-	var vstateId = DataManager.vstates_sort[DataManager.vstate_no];
+	var vstateId = DataManager.vstates_sort[DataManager.vstate_no]
+	var vs = clVState.vstate(vstateId)
 	DataManager.unset_env("初始化")
 	var vstate_controlNo = DataManager.get_current_control_sort()
 	#初始化命令书在此进行
@@ -236,9 +247,12 @@ func vstate_control_init():
 		if timing == DataManager.year * 12 + DataManager.month:
 			DataManager.orderbook = 0
 		skipping.erase(str(vstateId))
+	print("VSTATE_CONTROL_INITED: {0}-{1} orderbooks[{2}]".format([
+		vstateId, vs.get_lord_name(), DataManager.orderbook
+	]))
 	DataManager.set_env("内政.跳过内政", skipping)
 	DataManager.game_trace("TURN_CTRL_INIT")
-	FlowManager.add_flow("check_actor_dead");
+	FlowManager.add_flow("vstate_event");
 	return
 
 #从战争回来
@@ -332,6 +346,9 @@ func turn_control_end():
 
 #势力结束
 func vstate_end():
+	print("VSTATE_END:#{0}".format([
+		DataManager.vstate_no, 
+	]))
 	DataManager.vstate_no+=1;
 	if(DataManager.vstate_no>=DataManager.vstates_sort.size()):
 		FlowManager.add_flow("month_end");
@@ -529,7 +546,7 @@ func game_start() -> void:
 	# 开局逻辑
 	if "全武将满级" == DataManager.get_game_setting("开局方式"):
 		if is_instance_valid(SceneManager.war_intro):
-			SceneManager.war_intro.show_basic_info("正在设置全武将满级", "请稍后……")
+			SceneManager.war_intro.show_basic_info("正在设置全武将满级", "请稍候……")
 			# 等待一帧让黑屏渲染出来
 			yield(SceneManager.get_tree(), "idle_frame")
 		yield(SceneManager.all_actors_max_level(), "completed")

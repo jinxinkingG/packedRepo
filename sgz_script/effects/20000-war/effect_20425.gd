@@ -25,7 +25,7 @@ func effect_20425_start():
 
 	var msg = "消耗{0}机动力\n于附近水域设伏\n可否？".format([COST_AP])
 	play_dialog(actorId, msg, 2, 2000, true)
-	map.show_color_block_by_position(se.get_affected_positions(me.position))
+	map.draw_scheme_area_outline(se.stratagem, me.position)
 	return
 
 func on_view_model_2000()->void:
@@ -37,10 +37,9 @@ func effect_20425_2():
 	se.set_target(-1)
 	map.clear_can_choose_actors()
 	map.next_shrink_actors = []
-	map.show_color_block_by_position(se.get_affected_positions(me.position))
+	map.draw_scheme_area_outline(se.stratagem, me.position)
 	
-	ske.cost_war_cd(1)
-	ske.cost_ap(COST_AP, true)
+	perform_cost()
 	ske.war_report()
 
 	se.perform_to_area(me.position)
@@ -60,4 +59,9 @@ func effect_20425_3():
 
 func on_view_model_2999():
 	wait_for_skill_result_confirmation()
+	return
+
+func perform_cost() -> void:
+	ske.cost_war_cd(1)
+	ske.cost_ap(COST_AP, true)
 	return

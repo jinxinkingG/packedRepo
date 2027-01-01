@@ -25,30 +25,31 @@ func set_next_step(step:int):
 
 
 func _init() -> void:
-	FlowManager.bind_signal_method("next_vstate_events",self,"next_vstate_events");
+	FlowManager.bind_signal_method("next_vstate_events", self)
 	return
 
 func start():
-	_show_vstateinfo()
+	var vstateId = DataManager.vstates_sort[DataManager.vstate_no]
+	var vs = clVState.vstate(vstateId)
+	print("VSTATE_EVENT_START: {0}-{1}".format([
+		vs.id, vs.get_lord_name()
+	]))
+	show_vstateinfo()
 	set_next_step(0)
 	set_current_step(-1)
 	return
 
 func end():
-	_show_vstateinfo();
-	set_next_step(-1);
-	FlowManager.add_flow("vstate_control_init")
+	var vstateId = DataManager.vstates_sort[DataManager.vstate_no]
+	var vs = clVState.vstate(vstateId)
+	print("VSTATE_EVENT_END: {0}-{1}".format([
+		vs.id, vs.get_lord_name()
+	]))
+	show_vstateinfo()
+	set_next_step(-1)
+	FlowManager.add_flow("check_actor_dead")
 	return
 
-func _show_vstateinfo():
-	var vstateId = DataManager.vstates_sort[DataManager.vstate_no];
-	var vs = clVState.vstate(vstateId)
-	var lord_controlNo = DataManager.get_actor_controlNo(vs.get_lord_id());
-	if(lord_controlNo<0):
-		SceneManager.show_vstate_dialog(vs.get_dynasty_title_or_lord_name()+" 军 战略中");
-	else:
-		SceneManager.hide_all_tool();
-	return
 
 func _process(delta: float) -> void:
 	if(AutoLoad.playerNo != FlowManager.controlNo):
@@ -143,3 +144,16 @@ func _get_other_parentId(parentId:int)->int:
 			min_year = appearYear
 			new_parentId = child.actorId
 	return new_parentId;
+
+func show_vstateinfo() -> void:
+	var vstateId = DataManager.vstates_sort[DataManager.vstate_no]
+	var vs = clVState.vstate(vstateId)
+	var lordControlNo = DataManager.get_actor_controlNo(vs.get_lord_id())
+	if lordControlNo < 0:
+		var msg = "{0} 军 战略中".format([
+			vs.get_dynasty_title_or_lord_name()
+		])
+		SceneManager.show_vstate_dialog(msg)
+	else:
+		SceneManager.hide_all_tool()
+	return

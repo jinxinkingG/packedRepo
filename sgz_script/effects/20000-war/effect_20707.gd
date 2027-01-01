@@ -48,7 +48,7 @@ func effect_20707_confirmed() -> void:
 		var ap = me.action_point
 		ap = ske.change_actor_ap(actorId, -ap)
 		ske.change_actor_ap(targetId, abs(ap))
-		ske.cost_war_cd(999)
+		perform_cost()
 		msg += "，扬旗进军！"
 		mood = 0
 	else:
@@ -66,4 +66,8 @@ func on_view_model_2002() -> void:
 
 func effect_20707_report() -> void:
 	report_skill_result_message(ske, 2002)
+	return
+
+func perform_cost() -> void:
+	ske.cost_war_cd(999)
 	return

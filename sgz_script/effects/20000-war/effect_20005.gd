@@ -23,6 +23,8 @@ func get_cost_ap()->int:
 func effect_20005_start():
 	if not assert_action_point(actorId, get_cost_ap()):
 		return
+	# 八阵为技能，不受之前计策流程残留的距离修正影响
+	DataManager.unset_env("计策.ONCE.距离")
 	var se = DataManager.new_stratagem_execution(actorId, get_scheme_name())
 	var targets = se.get_available_targets()[0]
 	if not wait_choose_actors(targets):
@@ -45,8 +47,8 @@ func on_view_model_2001():
 
 func effect_20005_3():
 	var se = DataManager.get_current_stratagem_execution()
-	
-	ske.cost_ap(get_cost_ap(), true)
+
+	perform_cost()
 
 	se.set_target(get_env_int("目标"))
 	var rate = se.get_rate([se.targetId])
@@ -101,4 +103,8 @@ func on_view_model_2003() -> void:
 func effect_20005_cancel() -> void:
 	skill_end_clear()
 	FlowManager.add_flow("player_skill_end_trigger")
+	return
+
+func perform_cost() -> void:
+	ske.cost_ap(get_cost_ap(), true)
 	return

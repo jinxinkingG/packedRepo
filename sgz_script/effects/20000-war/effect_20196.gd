@@ -26,7 +26,7 @@ func on_view_model_2000():
 	return
 
 func effect_20196_2():
-	ske.cost_war_cd(99999)
+	perform_cost()
 	ske.ban_war_skill(ske.skill_actorId, LOST_SKILL, 99999)
 	ske.ban_war_skill(ske.skill_actorId, ske.skill_name, 99999)
 
@@ -41,4 +41,8 @@ func effect_20196_2():
 	# 统一更新一次光环，避免重复更新耗时
 	SkillHelper.update_all_skill_buff(ske.skill_name)
 	play_dialog(actorId, msg, 0, 2999)
+	return
+
+func perform_cost() -> void:
+	ske.cost_war_cd(99999)
 	return

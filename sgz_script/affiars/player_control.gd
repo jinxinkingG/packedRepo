@@ -423,10 +423,10 @@ func player_monthly_trigger():
 func player_deal_10001():
 	var vstateId = DataManager.vstates_sort[DataManager.vstate_no];
 	var key = "player_before_start.技能触发武将.{0}".format([vstateId])
-	var actorIds = Array(DataManager.common_variable[key])
+	var actorIds = DataManager.get_env_int_array(key)
 	while not actorIds.empty():
 		var actorId = actorIds.pop_front()
-		DataManager.common_variable[key] = actorIds
+		DataManager.set_env(key, actorIds)
 		if SkillHelper.auto_trigger_skill(actorId, 10001, "player_deal_10001"):
 			return
 	DataManager.unset_env(key)

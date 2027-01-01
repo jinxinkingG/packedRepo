@@ -44,5 +44,6 @@ func on_trigger_20030() -> bool:
 					break
 		if touchableCnt < 2:
 			excludedTargets[wa.actorId] = ske.skill_name
+	DataManager.unset_env("计策.ONCE.距离")
 	DataManager.set_env("战争.攻击目标排除", excludedTargets)
 	return false

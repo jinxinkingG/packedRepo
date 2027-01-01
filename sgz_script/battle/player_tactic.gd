@@ -148,6 +148,7 @@ func tactic_start():
 				if SkillHelper.player_choose_skill(actorId, skillName):
 					return
 	battleTactic.hide()
+	DataManager.set_env("战斗.战术接管", 0)
 	# 触发我方发动战术事件，支持 flow，可以改变结果
 	if SkillHelper.auto_trigger_skill(actorId, 30008, nextFlow):
 		return

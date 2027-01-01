@@ -285,7 +285,7 @@ func _action_throw(unit:Battle_Unit,taunt:Array=[])->Dictionary:
 			# 跳过纵向的城门单位
 			if int(directions[dir].x) == 0 and target.Type == "城门":
 				continue
-			if i < throwFrom:
+			if i <= throwFrom:
 				# 目标在近身攻击范围内
 				# 注意这里的检查不能提前，因为要判断障碍物
 				continue

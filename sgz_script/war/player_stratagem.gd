@@ -95,15 +95,88 @@ func _input_key(delta: float):
 			_set_continue_stragem_set(se.name, option)
 			match option:
 				0:
+					# 连策继续使用本次计策，显式写入计策名，不依赖通用环境变量「值」
+					DataManager.set_env(KEY_STRATAGEM_NAME, se.name)
 					FlowManager.add_flow("stratagem_start")
 				1:
 					FlowManager.add_flow("player_ready")
 		126:
 			Global.wait_for_yesno("player_stratagem_mercy_confirmed", "player_ready")
+		131: # 选择用计地点
+			_wait_for_choose_area(se)
+	return
+
+# 选择用计地点的按键处理
+func _wait_for_choose_area(se:StratagemExecution)->void:
+	var war_map = SceneManager.current_scene().war_map
+	var positions = _load_area_positions()
+	if positions.empty():
+		return
+	var current = DataManager.get_target_position()
+	if Global.is_action_pressed_BY():
+		if se.goback_disabled > 0:
+			return
+		if not SceneManager.dialog_msg_complete():
+			return
+		LoadControl.set_view_model(-1)
+		war_map.show_scheme_selector()
+		FlowManager.add_flow("stratagem_menu")
+		return
+	var index = positions.find(current)
+	if index < 0:
+		index = 0
+	var dirs = {
+		"ANALOG_UP": Vector2.UP, "ANALOG_DOWN": Vector2.DOWN,
+		"ANALOG_LEFT": Vector2.LEFT, "ANALOG_RIGHT": Vector2.RIGHT,
+	}
+	for action in dirs:
+		if not Input.is_action_just_pressed(action):
+			continue
+		var next = ActorHelper.find_next_war_position(positions, index, dirs[action])
+		if positions[next] == current:
+			continue
+		current = positions[next]
+		DataManager.set_target_position(current)
+		war_map.set_cursor_location(current, true)
+		_show_area_selection(se, positions, current)
+		break
+	if not Global.is_action_pressed_AX():
+		return
+	if not SceneManager.dialog_msg_complete(true):
+		return
+	LoadControl.set_view_model(-1)
+	var error = se.stratagem.check_area_correct(se.fromId, current)
+	if error != "":
+		DataManager.clear_common_variable(["计策.ONCE"])
+		LoadControl._error(error, se.fromId)
+		return
+	DataManager.unset_env("计策.可选地点")
+	se.set_target(se.fromId)
+	FlowManager.add_flow("stratagem_target_confirmed")
+	return
+
+# 读取可选地点（以 {x, y} 形式保存，兼容存档）
+func _load_area_positions()->Array:
+	var ret = []
+	for info in DataManager.get_env_array("计策.可选地点"):
+		var dic = Global.dicval(info)
+		if not dic.has("x") or not dic.has("y"):
+			continue
+		ret.append(Vector2(int(dic["x"]), int(dic["y"])))
+	return ret
+
+# 显示可选地点，以及当前地点的实际影响范围
+func _show_area_selection(se:StratagemExecution, positions:Array, current:Vector2)->void:
+	var war_map = SceneManager.current_scene().war_map
+	war_map.show_color_block_by_position(positions, war_map.SELECTOR_COLOR)
+	war_map.draw_scheme_area_outline(se.stratagem, current, true)
 	return
 
 func stratagem_start():
-	var stratagem = get_env_str("值")
+	var stratagem = _get_chosen_stratagem_name()
+	if stratagem == "":
+		LoadControl._error("未选择计策", DataManager.player_choose_actor, 3)
+		return
 	var se = DataManager.new_stratagem_execution(DataManager.player_choose_actor, stratagem)
 	var war_map = SceneManager.current_scene().war_map
 	war_map.show_scheme_selector()
@@ -112,6 +185,19 @@ func stratagem_start():
 	else:
 		FlowManager.add_flow("stratagem_choose_actor")
 	return
+
+# 获取本次要发动的计策名
+# 优先取专用的计策名环境变量；兼容旧存档中通过「值」传递的计策名
+func _get_chosen_stratagem_name()->String:
+	var stratagem = DataManager.get_env_str(KEY_STRATAGEM_NAME)
+	if StaticManager.get_stratagem(stratagem) == null:
+		# 旧存档兼容：仅当「值」确实是合法计策名时才采信
+		# 避免把其他流程（撤退、战后结算等）写入「值」的数值误当计策名
+		var legacy = DataManager.get_env_str("值")
+		if StaticManager.get_stratagem(legacy) == null:
+			return ""
+		stratagem = legacy
+	return stratagem
 
 #选择对何人使用
 func stratagem_choose_actor():
@@ -131,6 +217,7 @@ func stratagem_choose_actor():
 		disabledTargets.append(int(disabledId))
 	targets.append_array(disabledTargets)
 	if targets.empty():
+		DataManager.clear_common_variable(["计策.ONCE"])
 		war_map.cursor.hide()
 		war_map.show_scheme_selector(se, fromWA)
 		LoadControl._error(se.get_error_message(), se.fromId)
@@ -173,17 +260,51 @@ func stratagem_choose_area():
 	var se = DataManager.get_current_stratagem_execution()
 	se.set_target(-1)
 	var war_map = SceneManager.current_scene().war_map
-	war_map.cursor.hide()
 	var wa = DataManager.get_war_actor(se.fromId)
-	# 目前暂无选择用计地点的逻辑，只有十面埋伏
-	# 故将原本选择地点的分支（view_model=131）暂时简化掉，未来有了再加
-	var error = se.stratagem.check_area_correct(se.fromId, wa.position)
-	if error != "":
-		LoadControl._error(error, se.fromId)
+
+	# 与指定目标的计策一致，先清理距离设定，再触发距离相关技能（观星等）
+	DataManager.unset_env("计策.ONCE.距离")
+	SkillHelper.auto_trigger_skill(se.fromId, 20026)
+
+	# 在地图上逐格判断：距离、目标地形、是否已有同类埋伏
+	var positions = []
+	var errors = {}
+	for x in war_map.cell_columns:
+		for y in war_map.cell_rows - 1:
+			var pos = Vector2(x, y)
+			var error = se.stratagem.check_area_correct(se.fromId, pos)
+			if error == "":
+				positions.append(pos)
+			else:
+				errors[error] = 1
+	if positions.empty():
+		DataManager.clear_common_variable(["计策.ONCE"])
+		var dupError = "不可发动多个{0}".format([se.name])
+		var msg = "范围内没有可施放{0}的地形".format([se.name])
+		if dupError in errors:
+			msg = dupError
+		LoadControl._error(msg, se.fromId)
 		return
-	se.set_target(se.fromId)
-	DataManager.set_target_position(wa.position)
-	FlowManager.add_flow("stratagem_target_confirmed")
+
+	# 默认选中离自己最近的地点
+	var current = positions[0]
+	var minDistance = 99999
+	for pos in positions:
+		var d = max(abs(pos.x - wa.position.x), abs(pos.y - wa.position.y))
+		if d < minDistance:
+			minDistance = d
+			current = pos
+	var saved = []
+	for pos in positions:
+		saved.append({"x": int(pos.x), "y": int(pos.y)})
+	DataManager.set_env("计策.可选地点", saved)
+	DataManager.set_target_position(current)
+	war_map.clear_can_choose_actors()
+	war_map.set_cursor_location(current, true)
+	war_map.cursor.show()
+	_show_area_selection(se, positions, current)
+	SceneManager.show_unconfirm_dialog("于何处发动{0}？".format([se.name]), se.fromId)
+	LoadControl.set_view_model(131)
 	return
 
 func stratagem_target_confirmed():
@@ -195,6 +316,11 @@ func stratagem_target_confirmed():
 	war_map.show_can_choose_actors([se.targetId], se.fromId)
 	war_map.next_shrink_actors.clear()
 	war_map.cursor.show()
+	if se.is_area_targeting():
+		# 持续显示所选地点的实际影响范围，直到计策结果提示结束
+		var areaPosition = DataManager.get_target_position()
+		war_map.set_cursor_location(areaPosition, true)
+		war_map.draw_scheme_area_outline(se.stratagem, areaPosition, true)
 
 	# 支持 flow，支持替代用计，支持修改对白
 	if SkillHelper.auto_trigger_skill(se.fromId, 20018, "stratagem_talk"):

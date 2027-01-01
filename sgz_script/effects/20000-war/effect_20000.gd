@@ -7,6 +7,12 @@ const KEY_MOVE_TYPE = "移动"
 const KEY_MOVE_AP_COST = "行军消耗机动力"
 const KEY_MOVE_TARGET_BLOCK = "行军地形"
 
+### TODO
+# 这里最好不要用 DataManager env 操作
+# 但历史残留还是不少，与外部环境配合的变量
+# 未来想办法要么改成局部 env（wf/bf/se/ske)
+# 要么用其他更好的传递协作方式
+
 # 初始化局部变量，应在 _init() 中调用
 func init_vars():
 	ske = SkillHelper.read_skill_effectinfo()
@@ -116,48 +122,75 @@ func wait_choose_actors(targets:PoolIntArray, msg:String="对何人发动{0}?",t
 	return true
 
 #对目标执行什么效果
-func choose_actor_then(targetId:int, nextFlow:String):
-	var targetActor = ActorHelper.actor(targetId)
+func choose_actor_then(targetId:int, nextFlow:String, breakFlow:String="") -> bool:
+	var target = DataManager.get_war_actor(targetId)
+	if target == null:
+		return false
 	# 谦逊比较特别，直接判断了
-	if actor.get_wisdom() < 90:
-		if SkillHelper.actor_has_skills(targetId, ["谦逊"], false):
+	if actor.get_wisdom() < 98:
+		if SkillHelper.actor_has_skills(target.actorId, ["谦逊"], false):
+			mark_AI_skill_excluded_target(target.actorId)
 			var msg = "君子之道，思危，思退\n（{0}【谦逊】\n（规避{1}的【{2}】".format([
-				targetActor.get_name(), actor.get_name(), ske.skill_name,
+				target.get_name(), actor.get_name(), ske.skill_name,
 			])
-			LoadControl._error(msg, targetId)
+			perform_cost()
+			ske.append_message("技能被<y{0}><r【谦逊】>规避".format([target.get_name()]))
+			ske.war_report()
+			skill_end_clear()
+			LoadControl._error(msg, target.actorId)
 			return false
 	# 秀慧也直接判断了
-	if actor.get_moral() < targetActor.get_moral():
+	if actor.get_moral() < target.actor().get_moral():
 		if ske.effect_type == "主动" and SkillHelper.actor_has_skills(targetId, ["秀慧"], false):
+			mark_AI_skill_excluded_target(target.actorId)
 			var msg = "卿何人，勿预也\n（{0}【秀慧】\n（规避{1}的【{2}】".format([
-				targetActor.get_name(), actor.get_name(), ske.skill_name,
+				target.get_name(), actor.get_name(), ske.skill_name,
 			])
+			if breakFlow != "":
+				ske.set_env("中断步骤", breakFlow)
+				play_dialog(target.actorId, msg, 2, 2980)
+				return false
 			LoadControl._error(msg, targetId)
 			return false
-	if actor.get_moral() <= targetActor.get_moral() - 20:
+	if actor.get_moral() <= target.actor().get_moral() - 20:
 		if SkillHelper.actor_has_skills(targetId, ["气狭"], false):
+			mark_AI_skill_excluded_target(target.actorId)
 			var msg = "{0}何人也，不足与论！\n（{1}【气狭】\n（规避{2}的【{3}】".format([
 				DataManager.get_actor_naughty_title(actorId, targetId),
-				targetActor.get_name(), actor.get_name(), ske.skill_name,
+				target.get_name(), actor.get_name(), ske.skill_name,
 			])
+			if breakFlow != "":
+				ske.set_env("中断步骤", breakFlow)
+				play_dialog(target.actorId, msg, 2, 2980)
+				return false
 			LoadControl._error(msg, targetId)
 			return false
-	if targetActor.get_moral() <= actor.get_moral() - 20:
+	if target.actor().get_moral() <= actor.get_moral() - 20:
 		if SkillHelper.actor_has_skills(actorId, ["气狭"], false):
+			mark_AI_skill_excluded_target(target.actorId)
 			var msg = "{0}何人也，目无此人！\n（{1}【气狭】\n（无法对{2}发动技能".format([
 				DataManager.get_actor_naughty_title(targetId, actorId),
-				actor.get_name(), targetActor.get_name(),
+				actor.get_name(), target.get_name(),
 			])
+			if breakFlow != "":
+				ske.set_env("中断步骤", breakFlow)
+				play_dialog(target.actorId, msg, 2, 2980)
+				return false
 			LoadControl._error(msg, actorId)
 			return false
-	if require_target_male() and not targetActor.is_male():
+	if require_target_male() and not target.actor().is_male():
+		mark_AI_skill_excluded_target(target.actorId)
 		var msg = "红粉骷髅，何惑于我"
+		if breakFlow != "":
+			ske.set_env("中断步骤", breakFlow)
+			play_dialog(target.actorId, msg, 2, 2980)
+			return false
 		LoadControl._error(msg, targetId)
 		return false
 
 	ske.targetId = targetId
 	FlowManager.add_flow(nextFlow)
-	return
+	return true
 
 #默认可选距离6
 func get_choose_distance()->int:
@@ -199,12 +232,13 @@ func back_to_skill_menu():
 	return
 
 # 信息发动后的结果确认
-func wait_for_skill_result_confirmation(nextFlow:String="player_skill_end_trigger"):
+func wait_for_skill_result_confirmation(nextFlow:String="player_skill_end_trigger") -> bool:
 	if Global.wait_for_confirmation(nextFlow):
 		map.clear_can_choose_actors()
 		if nextFlow == "":
 			LoadControl.end_script()
-	return
+		return true
+	return false
 
 # 发动主动技时，等待数值输入
 func wait_for_number_input(nextFlow:String, allowZero:bool=false):
@@ -327,7 +361,11 @@ func wait_for_choose_actor(nextFlow:String, isActiveSkill:bool=true, canBack:boo
 	map.draw_outline_by_range(Vector2.ZERO, 0)
 	LoadControl.set_view_model(-1)
 	set_env("目标", targets[index])
-	choose_actor_then(targets[index], nextFlow)
+	# 注意，这里把 backFlow（按 B 主动取消的 flow）
+	# 当做被动中断的 flow 来用，目前 OK，但有隐患
+	# 特殊情况下需要配合，详情参见【铁索】
+	var breakFlow = backFlow if canBack else ""
+	choose_actor_then(targets[index], nextFlow, breakFlow)
 	return
 
 # 选择目标位置，支持主动技和诱发计
@@ -396,6 +434,7 @@ func wait_for_choose_position(nextFlow:String, isActiveSkill:bool=true, backFlow
 		current = array[index]
 		map.set_cursor_location(current, true)
 		DataManager.set_target_position(current)
+		on_choose_position_changed(current, array)
 
 	if not Global.is_action_pressed_AX():
 		return
@@ -403,6 +442,10 @@ func wait_for_choose_position(nextFlow:String, isActiveSkill:bool=true, backFlow
 		return
 	LoadControl.set_view_model(-1)
 	FlowManager.add_flow(nextFlow)
+	return
+
+# 选择位置时光标移动的回调，供技能覆盖（如显示影响范围）
+func on_choose_position_changed(pos:Vector2, positions:Array)->void:
 	return
 
 # 选择任意目标位置，支持主动技和诱发计
@@ -720,11 +763,11 @@ func wait_for_yesno(flowForYes:String, isActiveSkill:bool=true, backFlow:String=
 func wait_for_pending_message(replayFlow:String, nextFlow:String="player_skill_end_trigger")->void:
 	if not Global.wait_for_confirmation(""):
 		return
-	var pending = DataManager.get_env_array("对话PENDING")
+	var pending = ske.get_env_array("对话PENDING")
 	if not pending.empty():
 		FlowManager.add_flow(replayFlow)
 		return
-	DataManager.unset_env("对话PENDING")
+	ske.unset_env("对话PENDING")
 	if nextFlow == "":
 		skill_end_clear()
 		return
@@ -929,15 +972,15 @@ func report_skill_result_message(ske:SkillEffectInfo, nextViewModel:int, startin
 			])
 		var msgs = ske.get_report_message()
 		if not msgs.empty():
-			DataManager.set_env("对话PENDING", msgs)
+			ske.set_env("对话PENDING", msgs)
 		# 同时汇报到日志
 		ske.war_report()
 		if startingReporter == -1:
 			startingReporter = wa.actorId
 		play_dialog(startingReporter, startingMessage, startingMood, nextViewModel)
 		return
-	var msgs = DataManager.get_env_array("对话PENDING")
-	DataManager.unset_env("对话PENDING")
+	var msgs = ske.get_env_array("对话PENDING")
+	ske.unset_env("对话PENDING")
 	if msgs.empty():
 		# 初始化汇报内容
 		msgs = ske.get_report_message()
@@ -945,7 +988,7 @@ func report_skill_result_message(ske:SkillEffectInfo, nextViewModel:int, startin
 		ske.war_report()
 	if msgs.size() > 3:
 		# 对话过长，拆分出一部分，其余分屏汇报
-		DataManager.set_env("对话PENDING", msgs.slice(3, msgs.size()-1))
+		ske.set_env("对话PENDING", msgs.slice(3, msgs.size()-1))
 		msgs = msgs.slice(0, 2)
 	var map = SceneManager.current_scene().war_map
 	map.next_shrink_actors = []
@@ -971,7 +1014,7 @@ func report_stratagem_result_message(se:StratagemExecution, nextViewModel:int, s
 		FlowManager.add_flow("player_skill_end_trigger")
 		return
 	if startingMessage != "":
-		DataManager.set_env("对话PENDING", se.get_report_message(speaker, wa))
+		ske.set_env("对话PENDING", se.get_report_message(speaker, wa))
 		# 在这里汇报到日志
 		# 技能调用时应该不至于因为 report 过早而丢信息，但待确认
 		# SE-TODO
@@ -980,8 +1023,8 @@ func report_stratagem_result_message(se:StratagemExecution, nextViewModel:int, s
 		SceneManager.show_confirm_dialog(startingMessage, wa.actorId, startingMood)
 		LoadControl.set_view_model(nextViewModel)
 		return
-	var msgs = DataManager.get_env_array("对话PENDING")
-	DataManager.unset_env("对话PENDING")
+	var msgs = ske.get_env_array("对话PENDING")
+	ske.unset_env("对话PENDING")
 	if msgs.empty():
 		# 初始化汇报内容
 		msgs = Array(se.get_report_message(speaker, wa))
@@ -991,7 +1034,7 @@ func report_stratagem_result_message(se:StratagemExecution, nextViewModel:int, s
 		se.report()
 	if msgs.size() > 3:
 		# 对话过长，拆分出一部分，其余分屏汇报
-		DataManager.set_env("对话PENDING", msgs.slice(3, msgs.size()-1))
+		ske.set_env("对话PENDING", msgs.slice(3, msgs.size()-1))
 		msgs = msgs.slice(0, 2)
 	# 不适用 play_dialog，尽可能维持计策范围显示
 	SceneManager.show_confirm_dialog("\n".join(msgs), speaker.actorId, se.reporter_mood)
@@ -1170,6 +1213,13 @@ func on_view_model_2888()->void:
 	wait_for_skill_result_confirmation()
 	return
 
+
+# 默认的 2980 view model，选人被中断，确认对话并继续指定的临时步骤
+func on_view_model_2980()->void:
+	var backFlow = ske.get_env_str("中断步骤")
+	wait_for_skill_result_confirmation(backFlow)
+	return
+
 # 默认的 2990 view model，确认对话并结束被动技
 func on_view_model_2990()->void:
 	wait_for_skill_result_confirmation("")
@@ -1186,4 +1236,20 @@ func cancel_attack() -> void:
 		st.next_flow = "attack_cancelled"
 	map.draw_actors()
 	bf.skip_execution(actorId, ske.skill_name)
+	return
+
+# 发动代价统一扣减
+# 抽离出来是为了支持「视为已发动」类效果
+func perform_cost() -> void:
+	return
+
+func AI_skill_target_excluded(targetId:int) -> bool:
+	var excluded = wf.get_env_int_array("AI技能目标排除")
+	return targetId in excluded
+
+func mark_AI_skill_excluded_target(targetId:int) -> void:
+	var excluded = wf.get_env_int_array("AI技能目标排除")
+	excluded.erase(targetId)
+	excluded.append(targetId)
+	wf.set_env("AI技能目标排除", excluded)
 	return

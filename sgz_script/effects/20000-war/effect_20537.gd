@@ -14,6 +14,8 @@ func check_AI_perform_20000()->bool:
 	var selectedId = -1
 	var leastPower = 250 * 1000
 	for targetId in get_combat_targets(me):
+		if AI_skill_target_excluded(targetId):
+			continue
 		var targetActor = ActorHelper.actor(targetId)
 		# 模拟计算士气
 		var morale = me.calculate_battle_morale(targetActor.get_power(), targetActor.get_leadership())
@@ -23,11 +25,12 @@ func check_AI_perform_20000()->bool:
 			selectedId = targetId
 	if selectedId < 0:
 		return false
-	DataManager.set_env("目标", selectedId)
+	ske.targetId = selectedId
 	return true
 
 func effect_20537_AI_start():
-	goto_step("2")
+	if not choose_actor_then(ske.targetId, FLOW_BASE + "_selected"):
+		skill_end_clear()
 	return
 
 func effect_20537_start():
@@ -38,38 +41,35 @@ func effect_20537_start():
 	return
 
 func on_view_model_2000() -> void:
-	wait_for_choose_actor(FLOW_BASE + "_2", true)
+	wait_for_choose_actor(FLOW_BASE + "_selected", true)
 	return
 
-func effect_20537_2():
-	var targetId = DataManager.get_env_int("目标")
-
-	ske.cost_war_cd(1)
+func effect_20537_selected() -> void:
+	perform_cost()
 
 	var msg = "{1}小儿，可敢一战！\n（{0}对{1}发动【{2}】".format([
-		me.get_name(), ActorHelper.actor(targetId).get_name(),
+		me.get_name(), ActorHelper.actor(ske.targetId).get_name(),
 		ske.skill_name,
 	])
 	play_dialog(actorId, msg, 0, 2001)
 	return
 
 func on_view_model_2001() -> void:
-	wait_for_skill_result_confirmation(FLOW_BASE + "_3")
+	wait_for_skill_result_confirmation(FLOW_BASE + "_go")
 	return
 
-func effect_20537_3() -> void:
-	var targetId = DataManager.get_env_int("目标")
-	var targetWA = DataManager.get_war_actor(targetId)
-	if targetWA.action_point < LOSS_AP:
+func effect_20537_go() -> void:
+	var target = ske.target()
+	if target.action_point < LOSS_AP:
 		goto_step("fight")
 		return
-	if targetWA.get_controlNo() < 0:
+	if target.get_controlNo() < 0:
 		# 有机动力的情况下，AI 总是避战
 		goto_step("scared")
 		return
 	var options = ["何惧之有？", "暂避锋芒"]
 	var msg = "避战将机动力 -3，是否迎战？"
-	SceneManager.show_yn_dialog(msg, targetId, 2, options)
+	SceneManager.show_yn_dialog(msg, target.actorId, 2, options)
 	LoadControl.set_view_model(2002)
 	return
 
@@ -82,18 +82,16 @@ func on_view_model_2002() -> void:
 	return
 
 func effect_20537_fight() -> void:
-	var targetId = DataManager.get_env_int("目标")
 	ske.war_report()
-	start_battle_and_finish(actorId, targetId)
+	start_battle_and_finish(actorId, ske.targetId)
 	return
 
 func effect_20537_scared() -> void:
-	var targetId = DataManager.get_env_int("目标")
-	var lost = ske.change_actor_ap(targetId, -LOSS_AP)
+	var lost = ske.change_actor_ap(ske.targetId, -LOSS_AP)
 	var got = ske.change_actor_ap(actorId, LOSS_AP)
 	ske.war_report()
 	var msg = "..."
-	report_skill_result_message(ske, 2003, msg, 3, targetId, false)
+	report_skill_result_message(ske, 2003, msg, 3, ske.targetId, false)
 	return
 
 func effect_20537_report() -> void:
@@ -102,4 +100,8 @@ func effect_20537_report() -> void:
 
 func on_view_model_2003() -> void:
 	wait_for_pending_message(FLOW_BASE + "_report")
+	return
+
+func perform_cost() -> void:
+	ske.cost_war_cd(1)
 	return

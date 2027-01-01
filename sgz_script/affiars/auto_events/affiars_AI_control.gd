@@ -92,11 +92,18 @@ func deal_AI_10001():
 
 #等待结束
 func AI_next():
-	LoadControl.end_script()
-	set_view_model(-1)
-	
 	var vstateId = DataManager.vstates_sort[DataManager.vstate_no]
 	var vs = clVState.vstate(vstateId)
+	# 检查当前 vstateId 是否玩家
+	# 实质上应该检查是否当前 AI，但缺乏有效数据
+	# 未来需要进一步改造，让当前处理内政的势力究竟是谁，在流程中可清晰判断
+	# 避免 flow 重入和乱序
+	if DataManager.get_actor_controlNo(vs.get_lord_id()) >= 0:
+		print("WARNING: AI_end 在玩家操作时被调用，请检查问题")
+		return
+
+	LoadControl.end_script()
+	set_view_model(-1)
 
 	DataManager.set_env("内政.AI城池", [])
 	var cities = []
@@ -160,6 +167,13 @@ func AI_actions():
 func AI_end():
 	var vstateId = DataManager.vstates_sort[DataManager.vstate_no];
 	var vs = clVState.vstate(vstateId)
+	# 检查当前 vstateId 是否玩家
+	# 实质上应该检查是否当前 AI，但缺乏有效数据
+	# 未来需要进一步改造，让当前处理内政的势力究竟是谁，在流程中可清晰判断
+	# 避免 flow 重入和乱序
+	if DataManager.get_actor_controlNo(vs.get_lord_id()) >= 0:
+		print("WARNING: AI_end 在玩家操作时被调用，请检查问题")
+		return
 	var elapsed = Time.get_ticks_usec() - DataManager.get_env_float("当前内政开始时间")
 	elapsed = int(elapsed / 1000.0)
 	DataManager.game_trace("--AI战略结束:{0} @{1}-{2}，总耗时{3}毫秒--".format([

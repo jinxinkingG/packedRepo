@@ -44,7 +44,7 @@ func effect_10146_selected()->void:
 	SceneManager.hide_all_tool()
 	var currentSide = actor.get_side(true)
 	var newSide = "阴" if currentSide == "阳" else "阳"
-	var msg = "令{0}暂时转为{1}面\n可否？".format([
+	var msg = "令{0}暂时转为{1}面\n消耗1枚命令书\n可否？".format([
 		actor.get_name(), newSide
 	])
 	play_dialog(actorId, msg, 1, 2001, true)
@@ -60,12 +60,13 @@ func effect_10146_confirmed()->void:
 	var originalSide = actor.get_side(true)
 	var newSide = "阴" if originalSide == "阳" else "阳"
 	ske.affair_cd(3)
+	DataManager.orderbook = max(0, DataManager.orderbook - 1)
 	# 记录目标和原始面，月末 10099 恢复
 	ske.affair_set_skill_val([targetId, originalSide, newSide], 1)
 	# 转面
 	actor.set_side(newSide)
-	var msg = "大丈夫因时而动，有何不可？\n（{0}已转为{1}面\n（直至本月结束".format([
-		actor.get_name(), newSide,
+	var msg = "大丈夫因时而动，有何不可？\n（{0}已转为{1}面\n（直至本月结束\n（命令书现余{2}枚".format([
+		actor.get_name(), newSide, DataManager.orderbook,
 	])
 	play_dialog(actorId, msg, 1, 2999)
 	return

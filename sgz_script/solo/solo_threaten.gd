@@ -23,7 +23,12 @@ func _input_key(delta: float):
 #恫吓文字
 func solo_threaten():
 	var sf = DataManager.get_current_solo_fight()
-	var msg = "乳臭未干的小儿\n想打败爷爷我还差100年！"
+	var title = "爷爷"
+	if ActorHelper.actor(sf.currentId).is_male():
+		title = "姑奶奶"
+	var msg = "乳臭未干的小儿\n想打败{0}我还差100年！".format([
+		title
+	])
 	SceneManager.show_solo_dialog(msg, sf.currentId, 0)
 	LoadControl.set_view_model(100)
 	return

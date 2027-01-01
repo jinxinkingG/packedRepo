@@ -8,13 +8,15 @@ const FLOW_BASE = "effect_" + str(EFFECT_ID)
 
 func check_AI_perform_20000() -> bool:
 	var targetIds = _get_available_targets()
-	return not targetIds.empty()
+	if targetIds.empty():
+		return false
+	targetIds.shuffle()
+	ske.targetId = targetIds[0]
+	return true
 
 func effect_20627_AI_start() -> void:
-	var targetIds = Array(_get_available_targets())
-	targetIds.shuffle()
-	DataManager.set_env("目标", targetIds[0])
-	goto_step("confirmed")
+	if not choose_actor_then(ske.targetId, FLOW_BASE + "_confirmed"):
+		skill_end_clear()
 	return
 
 func effect_20627_start() -> void:
@@ -38,9 +40,8 @@ func on_view_model_2000() -> void:
 	return
 
 func effect_20627_selected() -> void:
-	var targetId = DataManager.get_env_int("目标")
 	var msg = "佯作纵火，诱发{0}乱动\n可否？".format([
-		ActorHelper.actor(targetId).get_name(),
+		ske.target().get_name()
 	])
 	play_dialog(actorId, msg, 2, 2001, true)
 	return
@@ -50,9 +51,8 @@ func on_view_model_2001() -> void:
 	return
 
 func effect_20627_confirmed() -> void:
-	var targetId = DataManager.get_env_int("目标")
 	var se = DataManager.get_current_stratagem_execution()
-	se.set_target(targetId)
+	se.set_target(ske.targetId)
 	ske.play_se_animation(se, 2002)
 	return
 
@@ -61,23 +61,22 @@ func on_view_model_2002() -> void:
 	return
 
 func effect_20627_result() -> void:
-	var targetId = DataManager.get_env_int("目标")
-	var targetWA = DataManager.get_war_actor(targetId)
+	var target = ske.target()
 	var positions = []
 	for dir in StaticManager.NEARBY_DIRECTIONS:
-		var pos = targetWA.position + dir
-		if targetWA.try_move(pos):
+		var pos = target.position + dir
+		if target.try_move(pos):
 			positions.append(pos)
 	if positions.empty():
 		skill_end_clear()
 		return
 	positions.shuffle()
 
-	ske.cost_war_cd(1)
-	ske.change_war_actor_position(targetId, positions[0])
+	perform_cost()
+	ske.change_war_actor_position(target.actorId, positions[0])
 	ske.war_report()
 
-	play_dialog(targetId, "敌军纵火\n速速回避！", 0, 2999)
+	play_dialog(target.actorId, "敌军纵火\n速速回避！", 0, 2999)
 	return
 
 func _get_available_targets() -> PoolIntArray:
@@ -88,6 +87,8 @@ func _get_available_targets() -> PoolIntArray:
 		targetIds.erase(targetId)
 	var canMoveTargetIds = []
 	for targetId in targetIds:
+		if AI_skill_target_excluded(targetId):
+			continue
 		var wa = DataManager.get_war_actor(targetId)
 		for dir in StaticManager.NEARBY_DIRECTIONS:
 			var pos = wa.position + dir
@@ -95,3 +96,7 @@ func _get_available_targets() -> PoolIntArray:
 				canMoveTargetIds.append(targetId)
 				break
 	return canMoveTargetIds
+
+func perform_cost() -> void:
+	ske.cost_war_cd(1)
+	return

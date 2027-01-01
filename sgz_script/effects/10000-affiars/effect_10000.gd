@@ -140,16 +140,9 @@ func wait_for_choose_actor(backFlow:String="", endOnBack:bool=false, disableStar
 
 # 信息发动后的结果确认
 func wait_for_skill_result_confirmation(nextFlow:String="player_ready"):
-	if not Global.is_action_pressed_AX():
-		return
-	if not SceneManager.dialog_msg_complete(true):
+	if not Global.wait_for_confirmation(nextFlow):
 		return
 	DataManager.twinkle_citys.clear()
-	LoadControl.set_view_model(-1)
-	if nextFlow == "":
-		LoadControl.end_script()
-	else:
-		FlowManager.add_flow(nextFlow)
 	return
 
 # 大地图选择城市
